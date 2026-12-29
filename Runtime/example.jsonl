@@ -1,0 +1,4 @@
+{"messages":[{"role":"user","content":"What is MLX Pro?"},{"role":"assistant","content":"MLX Pro is a local AI workbench for Mac."}]}
+{"messages":[{"role":"user","content":"Where do my prompts go?"},{"role":"assistant","content":"MLX Pro runs inference on your own hardware."}]}
+{"messages":[{"role":"user","content":"What is an adapter?"},{"role":"assistant","content":"An adapter is a small set of learned weights you can use with your original model."}]}
+{"messages":[{"role":"user","content":"What does the server do?"},{"role":"assistant","content":"The server lets apps on this Mac talk to your loaded model."}]}

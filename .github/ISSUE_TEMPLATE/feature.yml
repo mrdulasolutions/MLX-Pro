@@ -1,0 +1,17 @@
+name: Suggest a feature
+description: Tell us what you want to do with MLX Pro
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: Describe one concrete task. Use fictional names and data.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: How would you know it worked?
+      description: Include any hardware, model, privacy or network constraints.
+    validations:
+      required: true

@@ -1,0 +1,10 @@
+{
+  "idefics3": ["image"],
+  "smolvlm": ["image"],
+  "gemma3": ["image"],
+  "gemma4": ["image", "audio"],
+  "qwen2_vl": ["image"],
+  "qwen2_5_vl": ["image"],
+  "qwen3_vl": ["image"],
+  "qwen3_vl_moe": ["image"]
+}

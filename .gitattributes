@@ -1,0 +1,9 @@
+* text=auto
+*.sh text eol=lf
+*.swift text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.png binary
+*.icns binary
+*.lock linguist-generated=true
+Runtime/catalog.json -text linguist-generated=true

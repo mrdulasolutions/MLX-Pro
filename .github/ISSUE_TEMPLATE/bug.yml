@@ -1,0 +1,39 @@
+name: Report a bug
+description: Describe a problem using a small fictional example
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Leave out keys, account details, private documents, chats and raw logs.
+        For security concerns, follow the [private reporting guidance](https://github.com/mrdulasolutions/MLX-Pro/blob/main/SECURITY.md).
+  - type: input
+    id: build
+    attributes:
+      label: App version or commit
+      description: Find the build in Help → About MLX Pro.
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac chip, unified memory and macOS version
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model ID and quantization, if relevant
+      description: Include whether you used an add-on or a cluster.
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we repeat the problem?
+      description: For a scan, describe the layout and what Check Text showed before sending.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What did you expect and what happened?
+    validations:
+      required: true
