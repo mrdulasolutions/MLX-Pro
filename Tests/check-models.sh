@@ -9,7 +9,7 @@ fi
 mkdir -p .build
 dir="$(mktemp -d "$PWD/.build/display.XXXXXX")"
 ln -s "$PWD/Runtime" "$dir/Runtime"
-swiftc -swift-version 5 -target arm64-apple-macosx15.0 -parse-as-library -D CHAT_DISPLAY_TEST \
+bash Scripts/probe-swiftc.sh -swift-version 5 -target arm64-apple-macosx15.0 -parse-as-library -D CHAT_DISPLAY_TEST \
     Sources/MLXPro/*.swift Tests/ChatDisplayProbe.swift -o "$dir/ChatDisplayProbe"
 "$dir/ChatDisplayProbe" "$@"
 echo "Screenshots saved in $dir"

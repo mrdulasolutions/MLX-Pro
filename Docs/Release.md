@@ -1,8 +1,10 @@
 # Design notes and local verification
 
-The development build is MLX Pro 0.6.5 (22). The 1254 × 1254 filament apple PNG is stored without changes in the Xcode Icon Composer package. The app uses a solid white background for both default and dark appearances in the Finder, Dock, sidebar, chat and standard About panel. See [Apple’s Icon Composer guidance](https://developer.apple.com/documentation/xcode/creating-your-app-icon-using-icon-composer).
+The development build is MLX Pro 0.6.13 (30). The 1254 × 1254 filament apple PNG is stored without changes in the Xcode Icon Composer package. The app uses a solid white background for both default and dark appearances in the Finder, Dock, sidebar, chat and standard About panel. See [Apple’s Icon Composer guidance](https://developer.apple.com/documentation/xcode/creating-your-app-icon-using-icon-composer).
 
 ## Implementation decisions
+
+- [LlamaIndex Core 0.14.26](../Runtime/chat.lock) provides chat history budgeting and document conversations. The package installs into a separate Chat-1 directory shared by the local Python engines. Use [setup_chat.py](../Runtime/setup_chat.py) with the engine Python to install it on a development Mac. No external LLM, hosted embeddings or API key are needed.
 
 - All chat backends feed the same plain text transcript. The SwiftUI reply view uses Foundation’s Markdown parser off the main thread and batches streamed updates. It reinterprets the accumulated text so Markdown delimiters can span tokens. Rendering never changes the next prompt. Links allow HTTP and HTTPS only, and the renderer does not fetch images or execute HTML.
 - [Apple's macOS design guidance](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos) and [SwiftUI menu commands](https://developer.apple.com/documentation/swiftui/building-and-customizing-the-menu-bar-with-swiftui) informed the split view, system controls, file panels, keyboard shortcuts and status feedback. Chat content is selectable. The app follows system appearance.
@@ -64,6 +66,11 @@ Apple M4 Pro, 24 GB unified memory, macOS 27.2.1, Xcode 27.3. Tested with [Qwen3
 | MLX Pro build 19 | [Training quality](TrainingQuality.md), local source search, damaged PDF layer recovery, separate validation, reply checks and recovery from repetition in Chat. |
 | MLX Pro build 20 | [Move one trained add-on to the Trash](Training.md#delete-a-trained-model), [adapt chat space to the model](Context.md), check older add-ons before serving and recover from repeated replies. |
 | MLX Pro build 21 | Follow-up questions use the saved file text. On a synthetic one-page scan, Qwen3 0.6B and Gemma 4 E2B returned the labeled details. SmolVLM repeated its summary and Chat showed the source text instead. |
+| MLX Pro build 25 | [Local retrieval](Retrieval.md) combines exact terms and English sentence embeddings, stores source ranges, and lets the user set files aside. Compared the selected passages on 16 synthetic questions. Verified follow-ups with three local models. |
+| MLX Pro build 26 | [Knowledge](Knowledge.md) adds local collections, search, project defaults, source passages, training copies and user grants. Checked local HTTPS with one and two MLX ranks on one Mac. |
+| MLX Pro build 27 | Exported a 110-message synthetic chat and checked all pages. Added document field checks, same-source rechecks and safeguards for ambiguous IDs and time-sensitive claims. |
+| MLX Pro build 28 | Switched a document chat from Qwen to Gemma and back after reopening. Tested LlamaIndex with three models, an isolated two-rank run on one Mac, API permission checks and offline memory tests. A model can still return the wrong field. Check the source when a number matters. |
+| MLX Pro build 29 | Checked document overviews, a dated letter with a separate effective date, and retries after a missed question. A suggested month is shown separately from the saved scan. |
 | Physical Thunderbolt mesh, remote process lifecycle and pipeline split | Pending |
 | Other macOS versions, full clean-device GUI test, public signing | Pending |
 

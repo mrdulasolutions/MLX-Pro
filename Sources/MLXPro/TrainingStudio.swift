@@ -431,7 +431,7 @@ extension Workspace {
     }
 
     func teach(_ answer: Turn) {
-        guard !trainingLocked, answer.documentReply?.original == nil, !answer.repeating, !answer.hitReplyLimit, let position = turns.firstIndex(where: { $0.id == answer.id }), position > 0,
+        guard !trainingLocked, answer.documentReply?.isExcerpt != true, !answer.repeating, !answer.hitReplyLimit, let position = turns.firstIndex(where: { $0.id == answer.id }), position > 0,
               answer.role == "assistant", turns[position - 1].role == "user" else { return }
         let pair = TrainingExample(question: turns[position - 1].text, answer: answer.text, sourceName: "From Chat")
         studio.go(.review)

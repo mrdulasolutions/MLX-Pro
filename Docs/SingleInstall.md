@@ -20,11 +20,11 @@ Use a release produced by this project on this Mac. The installer checks ZIP int
 
 ```sh
 python3 -IB Scripts/install-local.py --audit
-python3 -IB Scripts/install-local.py --release 'dist/MLX Pro 0.6.5'
-python3 -IB Scripts/install-local.py --release 'dist/MLX Pro 0.6.5' --apply --zip-only --defer
+python3 -IB Scripts/install-local.py --release 'dist/MLX Pro 0.6.13'
+python3 -IB Scripts/install-local.py --release 'dist/MLX Pro 0.6.13' --apply --zip-only --defer
 ```
 
-The second command is a dry run. Replace `0.6.5` with the actual packaged version. A fresh installation uses an exclusive rename. Updates swap the verified bundle into place atomically on the same volume. A conflicting or lower build number, a lower product version, an unexpected app or a symlink at a managed location stops installation. An identical installed release can be rechecked.
+The second command is a dry run. Replace `0.6.13` with the actual packaged version. A fresh installation uses an exclusive rename. Updates swap the verified bundle into place atomically on the same volume. A conflicting or lower build number, a lower product version, an unexpected app or a symlink at a managed location stops installation. An identical installed release can be rechecked.
 
 ## What cleanup covers
 

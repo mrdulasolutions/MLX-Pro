@@ -2,7 +2,7 @@ import SwiftUI
 
 enum GuideTopic: String, CaseIterable, Identifiable {
     case start = "Getting started", history = "Chats & projects", files = "Files & model support"
-    case tools = "Tools & API access"
+    case knowledge = "Knowledge", tools = "Tools & API access"
     case privacy = "Privacy & storage", serve = "Server & sharing", tune = "Training", cluster = "Cluster", keys = "Keyboard shortcuts"
     var id: Self { self }
     var symbol: String {
@@ -10,6 +10,7 @@ enum GuideTopic: String, CaseIterable, Identifiable {
         case .start: "sparkles"
         case .history: "folder"
         case .files: "paperclip"
+        case .knowledge: "books.vertical"
         case .tools: "wrench.and.screwdriver"
         case .privacy: "lock"
         case .serve: "network"
@@ -30,23 +31,34 @@ enum GuideTopic: String, CaseIterable, Identifiable {
             ("Bring your own", "Add Model also checks a public Hugging Face model ID or URL, or a local MLX folder. Previewing a repository reads public metadata. Download uses the revision you reviewed. Local folders stay in place."),
             ("Start a conversation", "Select a model and choose Open Chat. Type a question and press Command-Return. Text chat starts a private server on this Mac. Media chat uses a separate local process."),
             ("Chat space", "Click Context below your message to see how much the model can read. The amount depends on the model and this Mac. Your messages, files and tools share that space. Lower the reply limit to leave more room for them."),
-            ("If a reply repeats", "Chat stops a loop and leaves the stuck exchange out of the next prompt. Choose New Chat with This Question for a fresh start. If an add-on fails its check, stop the server when it’s safe and choose Use Original Model. Check your draft before you send it."),
+            ("If a reply repeats", "Chat stops loops. If a long answer comes back again, Chat may try once more. Click Show first reply to see both. Chat won’t run tools again. If you’re still stuck, choose New Chat with This Question. Check your draft before you send it."),
+            ("If an add-on gets stuck", "When an add-on fails its check, stop the server when it’s safe. Choose Use Original Model and check your draft."),
             ("Read a reply", "Use the source icon to view Markdown, the copy icon for the original reply, or Copy code for a sample. Increase the reply limit if an answer stops early."),
-            ("Switch models", "If the model picker is locked, stop the active job with Command-period. Choose the new model and start a chat. Saved conversations keep their original model and add-on.")
+            ("Switch models", "In Chat, pick another model to keep talking. If the picker is locked, stop the server first when it’s safe. Earlier replies keep their model names. A new model starts without an add-on and must support the media in this chat.")
         ]
         case .history: [
+            ("Save a PDF", "Open the chat and press Shift-Command-E, or choose Export Chat as PDF in its History menu. The PDF includes all messages, earlier reply attempts, tool names and file names. Attached files stay separate. Check the PDF before sharing it."),
             ("Find past chats", "Open Chat and show History. Search chat titles or model names. Choose a conversation to resume it. If the original model is busy or missing, you can still read the transcript."),
             ("Organize a project", "Use the folder button to create a project. Choose a project and click New Chat, or use a chat’s menu to move it. Projects organize conversations. They never share prompts, documents or memory between chats."),
             ("Rename and delete", "Open a chat’s menu or secondary-click its row. Deleting a chat removes its saved inputs and replies. Removing a project keeps its chats in All Chats.")
         ]
         case .files: [
+            ("Check a reply", "Ask “Are you sure?” to check the same question against the file, or name the field you want to check. When there are several IDs, read the labels before you use one. A dated file may not tell you what’s true today."),
             ("Attach before sending", "Choose the paperclip or drop local files into Chat. Review the chips and type your request. Click the × to remove a file before sending. Attach up to six files per message."),
             ("Documents and code", "Any chat model can read text from PDFs, DOCX, RTF, code, Markdown, CSV and JSON. Click Context in Chat to see how much text you can add. Images, video or audio can reduce that amount."),
             ("Images and video", "Choose a supported vision model such as SmolVLM with its processor and vision weights. A video contributes four evenly spaced still frames without sound. Use up to eight images or frames per conversation. Images are resized to at most 1,024 pixels on the long edge."),
             ("Sound", "Choose a full Gemma 4 model with an audio encoder, such as E2B. Attach one clip up to 30 seconds per conversation. Audio is converted to mono at 16 kHz. A text-only conversion of the same model can’t listen."),
             ("Read a PDF", "Attach the PDF. Before sending, choose View or Check Text. Compare the two sides and fix names, dates and numbers on the right. Check each marked page. Only this copy changes. For an older chat, start a new chat and attach the original again."),
-            ("Ask for details", "In the same chat, ask a follow-up about the file. Choose View source to check the saved text. If the model repeats itself or gives an amount the app can’t match, Chat can show lines from the file. Choose Show model reply to see what the model wrote. Always check numbers against the original."),
+            ("Ask about a file", "Chat reads a short file in full. For long files, it looks for parts that may answer your question. Click See text sent to the model to check those parts. Click View source to read the whole file. Check numbers and labels against the original. Turn off Use files from this chat to change topics."),
             ("When an option is unavailable", "Stop the text server, select the original model and choose Set Up Media if prompted. Media needs a supported model configuration, matching weights and a processor. If you use a cluster or an add-on, you can attach documents only. Use files up to 32 MB each or videos up to 300 MB.")
+        ]
+        case .knowledge: [
+            ("Save a set of files", "Open Knowledge. Set up search once. Name your collection and choose Create. Add Files lets you check the text before you save. Search works on this Mac and works best in English."),
+            ("Ask a question", "Use Search to see matching text. In Chat, choose a collection above the message box. Open Sources for this answer to read the passages and check the page numbers. The model can still make mistakes."),
+            ("Use a project", "Pick a project in Knowledge. Its chats will use this collection by default. Choose Off in Chat to ask without it. Attachments use their own search. Leave tools off for collection questions."),
+            ("Teach a model", "Go to Training, then Add info. Choose From Knowledge to copy a file. Check the examples before training. You can search for facts without training a model."),
+            ("Control access", "New collections are private. In API Access, choose which collections a key can read. This includes files you add later. In a cluster, the other Macs process the selected text."),
+            ("Remove a file", "Use Remove beside a file or the collection menu to delete a collection. Saved chat passages, training copies and original files stay where they are.")
         ]
         case .tools: [
             ("Connect a server", "Set up MLX, then open Tools → MCP Servers. Select Firecrawl, Treg or Custom MCP. Use a public HTTPS endpoint or localhost. Enter the bearer token without the Bearer prefix. This build has no browser sign-in. Use a separate limited provider account for shared tools."),
@@ -96,7 +108,7 @@ enum GuideTopic: String, CaseIterable, Identifiable {
         ]
         case .keys: [
             ("Chat", "⌘N    New chat\n⇧⌘N    New project\n⇧⌘A    Attach files\n⌘Return    Send\nEscape    Stop generating"),
-            ("Workspace", "⌘1–5    Models, Chat, Training, Server, Cluster\n⌘6    MCP Servers\n⌘7    API Access\n⌘O    Add model\n⌘.    Stop current task\n⌘?    Open this guide")
+            ("Workspace", "⌘1–5    Models, Chat, Training, Server, Cluster\n⌘6    MCP Servers\n⌘7    API Access\n⌘8    Knowledge\n⌘O    Add model\n⌘.    Stop current task\n⌘?    Open this guide")
         ]
         }
     }
@@ -135,6 +147,7 @@ struct HelpCommands: Commands {
             Button("Server & Network Sharing") { show(.serve) }
             Button("Teach a Model") { show(.tune) }
             Button("Files & Model Support") { show(.files) }
+            Button("Search with Knowledge") { show(.knowledge) }
             Button("Tools & API Access") { show(.tools) }
             Button("Privacy & Storage") { show(.privacy) }
             Button("Keyboard Shortcuts") { show(.keys) }

@@ -40,7 +40,9 @@ def run(folder, mocks):
     running = set()
     mocks.enter_context(patch.object(install, "running", return_value=running))
     mocks.enter_context(patch.object(install, "register"))
-    releases = sorted((root / "dist").glob("MLX Pro *"), key=lambda p: p.name)
+    releases = sorted((root / "dist").glob("MLX Pro *"),
+                      key=lambda p: tuple(map(int, p.name.split()[-1].split(".")))
+                      if all(part.isdigit() for part in p.name.split()[-1].split(".")) else ())
     releases = [p for p in releases if (p / "MLX Pro-Mac-arm64.zip").is_file()]
     check(len(releases) >= 2, "Need two local release ZIPs for an isolated upgrade")
     old, new = releases[-2:]

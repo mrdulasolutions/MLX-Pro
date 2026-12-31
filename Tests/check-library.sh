@@ -28,6 +28,6 @@ for _ in range(30):
 writer.release()
 PY
 /usr/bin/say -o "$dir/Voice.aiff" "The blue bicycle is parked near the library. The number is forty two."
-swiftc -swift-version 5 -target arm64-apple-macosx15.0 -parse-as-library -D CHAT_DISPLAY_TEST \
+bash Scripts/probe-swiftc.sh -swift-version 5 -target arm64-apple-macosx15.0 -parse-as-library -D CHAT_DISPLAY_TEST \
     Sources/MLXPro/*.swift Tests/ChatLibraryProbe.swift -o "$dir/ChatLibraryProbe"
 "$dir/ChatLibraryProbe" "$@"

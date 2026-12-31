@@ -126,6 +126,17 @@ private struct AddTrainingInfo: View {
                 if !s.material.sources.isEmpty {
                     Button("Clear") { clear = true }.buttonStyle(.link)
                 }
+                if !d.collections.isEmpty {
+                    Menu("From Knowledge") {
+                        ForEach(d.collections) { group in
+                            Menu(group.name) {
+                                ForEach(group.files) { file in
+                                    Button(file.name) { d.copyToTraining(file, collection: group.id) }
+                                }
+                            }.disabled(group.files.isEmpty)
+                        }
+                    }.fixedSize().disabled(d.knowledgeBusy)
+                }
                 Button { chooseFiles() } label: {
                     Label("Add Files…", systemImage: "paperclip")
                 }

@@ -8,7 +8,7 @@ struct APIAccessView: View {
     var body: some View {
         PageBody {
             HStack {
-                Blurb("Who can use the server?", "Give each person or app a key. You pick where it works and which tools it can use.")
+                Blurb("Who can use the server?", "Give each person or app a key. Pick where it works and which tools and files it can use.")
                 Spacer()
                 Button { editor = APIUser(name: "") } label: {
                     Label("Add User", systemImage: "person.badge.plus")
@@ -19,7 +19,7 @@ struct APIAccessView: View {
             }
             Panel {
                 Label("Owner · This Mac", systemImage: "person.crop.circle.badge.checkmark").font(.headline)
-                Text("Keep your owner key private. It can use all the tools you turn on. It changes each time you start the server.").foregroundStyle(.secondary)
+                Text("Keep your owner key private. It can read every collection and use all the tools you turn on. It changes each time you start the server.").foregroundStyle(.secondary)
                 Button("Open Server") { d.page = .server }.buttonStyle(.link)
             }
             VStack(alignment: .leading, spacing: 12) {
@@ -45,7 +45,8 @@ struct APIAccessView: View {
                                 Text(verbatim: user.name).font(.headline).lineLimit(1)
                                 let count = d.toolPolicy.approved.filter { user.grants.contains($0.id) }.count
                                 let scope = user.networkAllowed == true ? "Network allowed" : "This Mac only"
-                                Text(user.enabled ? scope + (count == 0 ? " · Model only" : " · Model and \(count) tool\(count == 1 ? "" : "s")") : "Access off")
+                                let files = user.knowledge?.count ?? 0
+                                Text(user.enabled ? "\(scope) · \(count) tools · \(files) collections" : "Access off")
                                     .foregroundStyle(.secondary).font(.callout)
                             }
                             Spacer()
@@ -94,6 +95,27 @@ struct UserEditor: View {
                      ? "This key also works on other devices while you share in Server."
                      : "This key works on this Mac only. It lets the user chat with the model.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if !d.collections.isEmpty {
+                    HStack {
+                        Text("Knowledge").font(.headline)
+                        Spacer()
+                        Menu("Collections (\(user.knowledge?.count ?? 0))") {
+                            ForEach(d.collections) { group in
+                                Toggle(group.name, isOn: Binding(get: {
+                                    user.knowledge?.contains(group.id) == true
+                                }, set: { on in
+                                    var ids = user.knowledge ?? []
+                                    if on { ids.insert(group.id) } else { ids.remove(group.id) }
+                                    user.knowledge = ids
+                                }))
+                            }
+                            Divider()
+                            Button("Clear Collections") { user.knowledge = [] }
+                        }.fixedSize()
+                    }
+                    Text("This key can read all text in selected collections, including files you add later.")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 HStack {
                     Text("Tool permissions").font(.headline)
                     Spacer()
@@ -143,7 +165,7 @@ struct UserEditor: View {
                 }
             }
         }
-        .padding(24).frame(width: 520, height: key.isEmpty ? 560 : 300)
+        .padding(24).frame(width: 520, height: key.isEmpty ? (d.collections.isEmpty ? 560 : 642) : 300)
         .interactiveDismissDisabled(!key.isEmpty)
         .alert("Replace this API key?", isPresented: $rotate) {
             Button("Cancel", role: .cancel) {}

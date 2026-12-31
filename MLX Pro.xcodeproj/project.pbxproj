@@ -4,11 +4,16 @@ archiveVersion = 1;
 classes = {};
 objectVersion = 77;
 objects = {
- B00000000000000000000001 = {isa = PBXProject; attributes = {LastUpgradeCheck = 2700; }; buildConfigurationList = B00000000000000000000002; developmentRegion = en; knownRegions = (en, Base); mainGroup = B00000000000000000000003; productRefGroup = B00000000000000000000004; targets = (B00000000000000000000005); preferredProjectObjectVersion = 77; };
+ B00000000000000000000018 = {isa = XCSwiftPackageProductDependency; package = B00000000000000000000015; productName = VecturaNLKit; };
+ B00000000000000000000019 = {isa = PBXBuildFile; productRef = B00000000000000000000018; };
+ B00000000000000000000015 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/rryam/VecturaKit.git"; requirement = {kind = exactVersion; version = 6.3.1; }; };
+ B00000000000000000000016 = {isa = XCSwiftPackageProductDependency; package = B00000000000000000000015; productName = VecturaKit; };
+ B00000000000000000000017 = {isa = PBXBuildFile; productRef = B00000000000000000000016; };
+ B00000000000000000000001 = {isa = PBXProject; attributes = {LastUpgradeCheck = 2700; }; buildConfigurationList = B00000000000000000000002; developmentRegion = en; knownRegions = (en, Base); packageReferences = (B00000000000000000000015); mainGroup = B00000000000000000000003; productRefGroup = B00000000000000000000004; targets = (B00000000000000000000005); preferredProjectObjectVersion = 77; };
  B00000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (B00000000000000000000006,B00000000000000000000007); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
  B00000000000000000000003 = {isa = PBXGroup; children = (B00000000000000000000014,B00000000000000000000008,B00000000000000000000009,B00000000000000000000004); sourceTree = "<group>"; };
  B00000000000000000000004 = {isa = PBXGroup; children = (B0000000000000000000000B); name = Products; sourceTree = "<group>"; };
- B00000000000000000000005 = {isa = PBXNativeTarget; buildConfigurationList = B0000000000000000000000C; buildPhases = (B0000000000000000000000D,B0000000000000000000000E,B0000000000000000000000F); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (B00000000000000000000008); name = "MLX Pro"; productName = "MLX Pro"; productReference = B0000000000000000000000B; productType = "com.apple.product-type.application"; };
+ B00000000000000000000005 = {isa = PBXNativeTarget; buildConfigurationList = B0000000000000000000000C; buildPhases = (B0000000000000000000000D,B0000000000000000000000E,B0000000000000000000000F); buildRules = (); packageProductDependencies = (B00000000000000000000016,B00000000000000000000018); dependencies = (); fileSystemSynchronizedGroups = (B00000000000000000000008); name = "MLX Pro"; productName = "MLX Pro"; productReference = B0000000000000000000000B; productType = "com.apple.product-type.application"; };
  B00000000000000000000006 = {isa = XCBuildConfiguration; buildSettings = { SDKROOT = macosx; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = dwarf; }; name = Debug; };
  B00000000000000000000007 = {isa = XCBuildConfiguration; buildSettings = { SDKROOT = macosx; SWIFT_COMPILATION_MODE = wholemodule; SWIFT_OPTIMIZATION_LEVEL = "-O"; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; }; name = Release; };
  B00000000000000000000008 = {isa = PBXFileSystemSynchronizedRootGroup; path = Sources/MLXPro; sourceTree = "<group>"; };
@@ -16,7 +21,7 @@ objects = {
  B0000000000000000000000B = {isa = PBXFileReference; explicitFileType = wrapper.application; path = "MLX Pro.app"; sourceTree = BUILT_PRODUCTS_DIR; };
  B0000000000000000000000C = {isa = XCConfigurationList; buildConfigurations = (B00000000000000000000010,B00000000000000000000011); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
  B0000000000000000000000D = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
- B0000000000000000000000E = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+ B0000000000000000000000E = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (B00000000000000000000017,B00000000000000000000019); runOnlyForDeploymentPostprocessing = 0; };
  B0000000000000000000000F = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (B00000000000000000000012); runOnlyForDeploymentPostprocessing = 0; };
  B00000000000000000000010 = {isa = XCBuildConfiguration; baseConfigurationReference = B00000000000000000000014; buildSettings = {}; name = Debug; };
  B00000000000000000000011 = {isa = XCBuildConfiguration; baseConfigurationReference = B00000000000000000000014; buildSettings = {}; name = Release; };

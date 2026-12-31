@@ -1,14 +1,56 @@
-# Ask My Files in MLX Pro
+# Local document search
 
-Local retrieval study • December 27, 2026 • Prototype outside the app
+## Saved collections in build 26
 
-## Decision
+Use [Knowledge](Knowledge.md) for files that should stay available in future chats. A project can select a default collection. An API user needs a separate grant. Chat history, training sets and other folders are never indexed automatically.
+
+1. [The app](../Sources/MLXPro/Knowledge.swift) prepares the file with the existing document reader and splits reviewed text into page-local spans of up to 900 UTF-8 bytes. [The index](../Runtime/knowledge.py) stores text, offsets, page numbers, identifiers, FTS5 terms and normalized 384-dimensional vectors together in SQLite. Replacing a file means removing it and importing a fresh copy. Changing the chat model preserves the index.
+2. [BGE small English v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) embeds the query and passages. The engine combines the top 32 cosine matches and 32 BM25 matches by reciprocal rank fusion. A single explicit year or hyphenated code in a collection query must appear in the candidate text. [MiniLM](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L-6-v2) scores up to 20 candidate pairs. The first five distinct passages are eligible for the prompt. Lexical search and the exact vector scan stay scoped to the chosen collection. The separate ONNX models run locally on CPU. MLX runs the selected chat model.
+3. Chat can use the previous question in the same collection to resolve a short follow-up. A previous summary does not go back into the prompt. **Sources for this answer** shows the exact text sent, stored with the reply. API callers opt in using [the collection ID](Knowledge.md#api). Retrieval happens on the coordinator before MLX shares prompt tokens with the other ranks.
+4. An ordinary paperclip attachment stays in the chat. After search setup, focused questions about a single long attachment use the new ranking models with an in-memory index. Comparisons across attachments, questions over 4 KB and Macs without search setup retain the existing VecturaKit path. Short files and broad summaries keep the coverage rules below.
+
+On the [28 synthetic passages](../Tests/retrieval_probe.py), the [installed search engine](../Tests/knowledge_benchmark.py) ranked the expected passage first for 8/8 exact questions and 8/8 paraphrases. It kept competing revisions visible in two ambiguity cases and returned no text for a missing year and code. Related text still appears for some questions whose answers are absent. These numbers measure passage retrieval only. They say nothing about accuracy on new files, scans or generated answers.
+
+## Attachment search in build 25
+
+Ask a question with a PDF, Word file or other text attachment. Choose **See text sent to the model** to read the matching text, including PDF page numbers. Choose **View source** for the full saved text. Turn off **Use files from this chat** to start another topic. Reopening a chat enables file use again.
+
+[LM Studio](https://lmstudio.ai/docs/app/basics/rag) describes the short-file and long-file approach. MLX Pro uses [VecturaKit 6.3.1](https://github.com/rryam/VecturaKit/tree/6.3.1) and its Natural Language adapter. Xcode resolves the pinned package at build time. The app ships the [MIT notice](../Runtime/VecturaKit-LICENSE.txt).
+
+1. **Scope.** [ChatPrompt](../Sources/MLXPro/DocumentChat.swift) selects the current files, a named file or a comparison group. The app can carry an earlier user topic into a short follow-up. A short reference can reuse the prior user question without copying a generated answer. Other questions may carry recent conversation turns from the same source. Summaries, failed generations and excerpts stay out of that history. It checks older scans before retrieval. Tools and mixed media keep their separate message paths.
+2. **Read.** For a focused question, pass a short document in full if its estimated cost is within 4,800 bytes and the available budget. A broad overview can use up to 14,000 bytes. If a broad overview will not fit, sample across the selected files and tell the user that only parts fit. Context budgets reserve the reply and template space. The worker checks the final model token count.
+3. **Retrieve.** For longer files, [DocumentRetriever](../Sources/MLXPro/DocumentRetriever.swift) splits each page at sentence boundaries when possible, with windows up to 900 UTF-8 bytes and up to 140 bytes of overlap. VecturaKit combines BM25 word search with normalized [Apple sentence embeddings](https://developer.apple.com/documentation/naturallanguage/nlembedding/sentenceembedding%28for%3A%29) for English. If embeddings are unavailable, Chat uses BM25. The search runs locally. The index is held in memory and cleared on a new chat, open or change of input text.
+4. **Answer.** [LlamaIndex](../Runtime/local_chat.py) keeps conversation turns separate from the selected evidence and uses the loaded model for the answer. A direct field check can show labeled source rows instead. A single-file search normally supplies up to eight passages, merging overlaps. A comparison makes room for each matching file. Short numbers can show their matching line. The app saves ranges into the original chat attachments, so source links come from the app. The links show the material provided to the model. They cannot establish which words the model relied on.
+5. **Boundaries.** Search covers the selected chat attachments only. It does not create a project-wide index, train weights, call a remote embedding API or expose file search to API clients. If using a cluster, the chosen context reaches the inference workers. Tool requests and mixed media can still send longer inputs through their existing paths. Check OCR, labels, conditions and numbers against the original. Similarity can return irrelevant passages and models can select the wrong line.
+
+## Build 25 checks on an M4 Pro
+
+| Search | Exact questions with the right passage | Paraphrases with the right passage |
+| --- | ---: | ---: |
+| VecturaKit BM25 | 8/8 | 3/8 |
+| VecturaKit hybrid | 8/8 | 5/8 |
+
+The hybrid search missed questions about a lost badge, a delivery time and visitor parking in this 28-page fixture. The same parking query found the right page in a different 36-page manual. Other passages in the file affect the rankings. These small checks measure whether the right passage was included. They do not measure answer accuracy.
+
+On a synthetic scan, Qwen3 0.6B and Gemma 4 E2B gave the balance after an overview. SmolVLM 256M gave the assessed amount for the vague follow-up and the balance when asked for that label explicitly. Check the matching line or ask for a specific field.
+
+## Reproduce the checks
+
+With the local engine installed, use its Python with NumPy to run `Tests/check-retrieval.sh` via the `PYTHON` environment variable. It replays 16 answerable questions from the earlier study with one passage per page and a deliberately small budget. It measures source inclusion, independent of generation. `Tests/check-document-chat.sh` also exercises a scan, a 36-page manual, file changes, two-file search, user controls, history and cancellation. It needs the three starter models.
+
+---
+
+## Earlier research
+
+December 27, 2026. The following experiments and proposed project library predate the shipping chat search. The numbers below belong to those prototypes.
+
+### Original proposal
 
 Add **Ask My Files** to Chat, with an optional **Project Files** shelf in each project. Keep the search engine independent of the chat model and its add-on. For a simple lookup, show the matching field and a link to the page even when no chat model is running. Use the model to explain the evidence when that helps. Leave Training for skills, tone and patterns.
 
 For example, on the fictional documents in this study, “What’s the tax balance for Alder House?” has two valid years. Ask **Which year?** and offer **2024**, **2025** or **Show both**. For 2025, show the row with **Tax assessed**, **Payments** and **Balance due** separately. Quote the field the user asked for. If they ask for “liability” and the form never uses that word, show the relevant labels and ask which they mean. Never equate a balance with an assessment or calculate a liability from a guess.
 
-## What works today
+### Behavior in build 19
 
 In build 19, [Chat](../Sources/MLXPro/Workspace.swift) resends document text with the conversation. [ChatLibrary](../Sources/MLXPro/ChatLibrary.swift) allows 24 KB of extracted text across a chat. The [text worker](../Runtime/inference.py) caps the prompt and reply together at the smaller of the model limit and 8,192 tokens. [Find in Files](../Sources/MLXPro/SourceSearch.swift) ranks loaded lines by word overlap. [PDFReader](../Sources/MLXPro/PDFReader.swift) already finds pages and can recognize tables. It flattens the result to text. Capturing structured cells and page coordinates before that step is the key change for reliable citations.
 
@@ -35,7 +77,9 @@ The experiment combined up to eight results per method using [reciprocal rank fu
 
 The sample is small, English-only and synthetic. It favors clear labels and short passages. It cannot establish a general model ranking. Use the scores to design the next test, never as an accuracy claim.
 
-## Proposed build order
+## Original design and remaining work
+
+The build 26 notes above describe the current implementation. The design below also covers future work such as table cell coordinates, automatic re-indexing after an encoder change and broader evaluation.
 
 1. **Start with one chat.** A paperclip adds a file to this chat. A separate action saves it to a project. Show the active scope above the composer, with file count, progress, **Check scan** and **Remove**. Keep all existing chats readable. Do not silently index training sets, attachments in other chats or the Mac. Treat a full-document summary as a different operation from a lookup. For a short file that fits, use all its text. For a long summary, process sections with coverage tracking. [LM Studio documents its short and long file paths](https://lmstudio.ai/docs/app/basics/rag).
 2. **Preserve evidence.** Reuse the local reader. Save a file ID and revision, display name, page, heading, block order, source spans and page rectangles where available. Retain table title, headings, row keys, column labels, original string, currency, unit and uncertain or empty cells. Keep raw extracted text separate from normalized search text. For other formats cite a section or paragraph. Never invent page numbers. [Apple Vision document recognition](https://developer.apple.com/videos/play/wwdc2025/272/) is the starting point on macOS 26. Provide text search and clear limitations on older releases.

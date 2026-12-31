@@ -24,7 +24,9 @@ struct ChatContextDetails: View {
             } else {
                 Text("MLX Pro estimates the limit from the model and this Mac’s memory. Long chats can take more time.")
             }
-            Text("Document text can total up to \(d.documentBudget / 1000) KB. The token limit still applies.")
+            Text(d.hasMedia || d.filesToSend.contains(where: { $0.kind != .document })
+                ? "You can add up to 24 KB of text with pictures, video or sound."
+                : "You can add up to \(d.documentBudget / 1000) KB of text. Chat looks for matching parts in long files.")
                 .foregroundStyle(.secondary)
         }.font(.callout).foregroundStyle(.primary).lineLimit(nil).padding(18)
             .frame(width: 336, alignment: .leading).fixedSize(horizontal: false, vertical: true)

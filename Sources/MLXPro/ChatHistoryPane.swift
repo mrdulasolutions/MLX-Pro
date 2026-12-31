@@ -145,6 +145,7 @@ struct ChatHistoryPane: View {
     }
 
     @ViewBuilder func chatMenu(_ chat: ChatSummary) -> some View {
+        Button("Export Chat as PDF…") { d.exportChatPDF(chat) }.disabled(d.chatBusy || d.exportingPDF)
         Button("Rename…") { name = chat.title; editedChat = chat }
         Menu("Move to Project") {
             Button("No Project") { move(chat, to: nil) }.disabled(chat.project == nil)

@@ -1,0 +1,24 @@
+{
+  "originHash" : "1dc9a3b765c6179a83fb2728979a5af749e221ed61de44580d582950d1b51309",
+  "pins" : [
+    {
+      "identity" : "swift-argument-parser",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-argument-parser.git",
+      "state" : {
+        "revision" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
+        "version" : "1.8.2"
+      }
+    },
+    {
+      "identity" : "vecturakit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/rryam/VecturaKit.git",
+      "state" : {
+        "revision" : "8b84c9e382156d1b09f4f460f5f4e5372cf7d2f4",
+        "version" : "6.3.1"
+      }
+    }
+  ],
+  "version" : 3
+}

@@ -12,7 +12,7 @@ done
 [[ -s "$app/Contents/Resources/MLXProAppleWhite.icns" && -s "$app/Contents/Resources/Assets.car" ]]
 [[ -x "$app/Contents/MacOS/MLX Pro" && -x "$app/Contents/Helpers/uv" ]]
 codesign --verify --strict --deep "$app"
-for script in Runtime/*.py Runtime/*.sh Runtime/*.lock Runtime/*.json Runtime/example.jsonl; do
+for script in Runtime/*.py Runtime/*.sh Runtime/*.lock Runtime/*.json Runtime/VecturaKit-LICENSE.txt Runtime/example.jsonl; do
     cmp "$script" "$app/Contents/Resources/$script"
 done
 echo 'PASS MLX Pro metadata, icon resources, packaged runtime and signature'

@@ -48,6 +48,10 @@ struct MLXProApp: App {
                 Button("Attach Files…") { desk.pickFiles() }
                     .keyboardShortcut("a", modifiers: [.command, .shift])
                     .disabled(desk.page != .chat || desk.chatBusy || desk.restriction(.document) != nil)
+                Divider()
+                Button("Export Chat as PDF…") { desk.exportChatPDF() }
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
+                    .disabled(desk.page != .chat || desk.chatBusy || desk.exportingPDF || desk.turns.isEmpty)
             }
             CommandMenu("Workspace") {
                 ForEach(Array(Page.allCases.enumerated()), id: \.offset) { i, item in
@@ -96,7 +100,7 @@ struct Shell: View {
                         row(.cluster, "Connect Macs")
                         row(.server, desk.sharing.active ? "Sharing on network" : "Share a model")
                     }
-                    Section("Library") { row(.models); row(.train, "Teach a model") }
+                    Section("Library") { row(.models); row(.knowledge, "Search your files"); row(.train, "Teach a model") }
                     Section("Tools") { row(.mcp); row(.access) }
                 }.listStyle(.sidebar)
                 VStack(alignment: .leading, spacing: 7) {
@@ -139,6 +143,7 @@ struct Shell: View {
                 case .cluster: ClusterView()
                 case .mcp: MCPServersView()
                 case .access: APIAccessView()
+                case .knowledge: KnowledgeView()
                 }
             }
             .navigationTitle((desk.page ?? .models).rawValue)
@@ -211,18 +216,19 @@ struct ChooseModel: View {
     @EnvironmentObject var d: Workspace
     var adapters = true
     var forServer = false
+    var forChat = false
     var body: some View {
         HStack {
             if d.models.isEmpty {
                 Button("Add Model…") { d.adding = true }
             } else {
-                Picker("Model", selection: $d.selected) {
+                Picker("Model", selection: forChat ? Binding(get: { d.selected }, set: { d.switchChatModel(to: $0) }) : $d.selected) {
                     ForEach(d.models) { m in
                         let chatOnly = forServer && d.needsMediaChat(m)
                         Text("\(m.title) · \(chatOnly ? "Chat only" : m.precision)").tag(m.id)
                             .disabled(chatOnly)
                     }
-                }.frame(maxWidth: 280).disabled(!d.idle || d.importing)
+                }.frame(maxWidth: 280).disabled(!d.idle || d.chatBusy || (forChat && d.saveFailed))
                 if adapters && !d.matchingAdapters.isEmpty {
                     Picker("Add-on", selection: $d.adapter) {
                         Text("Original model").tag("")

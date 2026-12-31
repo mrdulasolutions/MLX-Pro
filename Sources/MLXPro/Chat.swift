@@ -62,12 +62,19 @@ struct ChatView: View {
                 Text(d.current?.modelName ?? "Saved chat").font(.headline).lineLimit(1)
                 Spacer()
             } else {
-                ChooseModel()
+                ChooseModel(forChat: true)
             }
             if d.online {
                 Button { d.stop() } label: {
                     Label(d.job == .cluster ? "Stop Cluster" : "Stop Server", systemImage: "stop.circle").labelStyle(.iconOnly)
                 }.buttonStyle(.plain).help(d.sharing.active ? "Stop the model and end network sharing" : "Stop to switch models (⌘.)").disabled(d.chatBusy)
+            }
+            if d.exportingPDF {
+                ProgressView().controlSize(.small).accessibilityLabel("Exporting chat as PDF")
+            } else if !d.turns.isEmpty {
+                Button { d.exportChatPDF() } label: {
+                    Label("Export Chat as PDF…", systemImage: "square.and.arrow.up").labelStyle(.iconOnly)
+                }.buttonStyle(.plain).disabled(d.chatBusy).help("Export Chat as PDF (⇧⌘E)")
             }
             Button {
                 d.newChat(in: d.historyFilter)
@@ -139,18 +146,31 @@ struct ChatView: View {
                                             .font(.callout).foregroundStyle(.secondary)
                                     }
                                     let failed = !active && turn.repeating
-                                    if failed {
+                                    if active && turn.firstAttempt != nil {
+                                        Label("The answer repeated. Trying once more…", systemImage: "arrow.clockwise")
+                                            .font(.callout).foregroundStyle(.secondary)
+                                    }
+                                    if active && turn.documentReply != nil && turn.documentReply?.method == nil {
+                                        Label("Looking through your files…", systemImage: "doc.text.magnifyingglass")
+                                            .font(.callout).foregroundStyle(.secondary)
+                                    } else if failed {
                                         RepeatingReply(text: turn.text)
-                                    } else if let document = turn.documentReply, let warning = document.warning, let original = document.original {
-                                        FileExcerptReply(text: turn.text, warning: warning, original: original)
+                                    } else if let document = turn.documentReply, document.isExcerpt {
+                                        FileExcerptReply(text: turn.text, warning: document.warning, original: document.original)
                                     } else {
-                                        ReplyView(name: clock ? "MLX Pro" : d.current?.modelName ?? d.model?.title ?? "Assistant", source: turn.text,
+                                        ReplyView(name: clock ? "MLX Pro" : turn.replyModel ?? d.current?.modelName ?? d.model?.title ?? "Assistant", source: turn.text,
                                                   isStreaming: active, hitReplyLimit: turn.hitReplyLimit)
                                     }
-                                    if !active, let document = turn.documentReply {
-                                        DocumentSourcesView(files: document.files(in: d.turns))
+                                    if !active, let original = turn.firstAttempt {
+                                        DisclosureGroup("Tried again · Show first reply") {
+                                            Text(verbatim: original).textSelection(.enabled)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                        }.font(.callout).foregroundStyle(.secondary)
                                     }
-                                    if !active && !clock && !failed && turn.documentReply?.original == nil && !turn.text.isEmpty && !turn.hitReplyLimit {
+                                    if !active, let document = turn.documentReply {
+                                        DocumentSourcesView(files: document.files(in: d.turns), document: document, answer: turn.text)
+                                    }
+                                    if !active && !clock && !failed && turn.documentReply?.isExcerpt != true && !turn.text.isEmpty && !turn.hitReplyLimit {
                                         Button { d.teach(turn) } label: {
                                             Label("Use as Training Example…", systemImage: "graduationcap")
                                         }.buttonStyle(.link).font(.callout)
@@ -167,6 +187,7 @@ struct ChatView: View {
                     if followReply { reader.scrollTo("bottom", anchor: .bottom) }
                 }
             }
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
             .onScrollPhaseChange { _, phase, context in
                 if phase == .interacting || phase == .decelerating || phase == .idle {
                     let g = context.geometry
@@ -188,7 +209,13 @@ struct ChatView: View {
                     Button("Show Progress") { d.page = .train }.buttonStyle(.link)
                 }
             }
-            if d.needsMediaSetup && d.installed {
+            if d.installed && !d.chatInstalled {
+                HStack {
+                    Label("Download local chat support. Your files stay on this Mac.", systemImage: "bubble.left")
+                    Spacer()
+                    Button("Set Up Chat") { d.install() }.disabled(!d.idle)
+                }.font(.callout)
+            } else if d.needsMediaSetup && d.installed {
                 HStack {
                     Label("Set up this model to chat with media.", systemImage: "photo")
                     Spacer()
@@ -217,6 +244,22 @@ struct ChatView: View {
                         Spacer()
                         Button("Clear") { d.chosenConnections.removeAll() }.buttonStyle(.link).disabled(d.chatBusy)
                     }.font(.callout)
+                }
+                if !d.collections.isEmpty && !d.hasMedia && d.filesToSend.isEmpty {
+                    Picker("Knowledge", selection: Binding(get: { d.selectedCollection?.id ?? "" },
+                                                          set: { d.collectionChoice = $0 })) {
+                        Text("Off").tag("")
+                        ForEach(d.collections) { collection in Text(verbatim: collection.name).tag(collection.id) }
+                    }.frame(maxWidth: 340).disabled(d.chatBusy)
+                    if d.selectedCollection != nil {
+                        Text("Answers use this collection. Source text is saved with this chat.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if d.canChooseFiles && d.selectedCollection == nil {
+                    Toggle("Use files from this chat", isOn: $d.useSavedFiles)
+                        .toggleStyle(.checkbox).font(.callout).disabled(d.chatBusy)
+                        .help("Turn off to start a new topic without the files or their answers.")
                 }
                 if !d.filesToSend.isEmpty {
                     FileChips(files: d.filesToSend, remove: { file in d.filesToSend.removeAll { $0.id == file.id } },

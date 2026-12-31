@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 enum Page: String, CaseIterable, Identifiable {
     case models = "Models", chat = "Chat", train = "Training", server = "Server", cluster = "Cluster"
-    case mcp = "MCP Servers", access = "API Access"
+    case mcp = "MCP Servers", access = "API Access", knowledge = "Knowledge"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -16,6 +16,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .cluster: "point.3.connected.trianglepath.dotted"
         case .mcp: "wrench.and.screwdriver"
         case .access: "person.badge.key"
+        case .knowledge: "books.vertical"
         }
     }
 }
@@ -74,10 +75,13 @@ struct Turn: Identifiable, Codable {
     var files: [ChatAttachment] = []
     var hitReplyLimit = false
     var stoppedLoop: Bool?
+    var firstAttempt: String?
     var documentReply: DocumentReply?
+    var knowledgeChoice: String?
     var toolUses: [String]?
     var toolActivity: [ChatToolUse]?
     var offeredConnections: [String]?
+    var replyModel: String?
     var repeating: Bool { role == "assistant" && (stoppedLoop ?? TextQuality.replyLoops(text)) }
     var content: String {
         let docs = files.filter { $0.kind == .document }
@@ -119,15 +123,17 @@ final class Workspace: ObservableObject {
     @Published var page: Page? = .models
     @Published var helpTopic = GuideTopic.start
     @Published var installed = false
+    @Published var chatInstalled = false
     @Published var models: [Model] = []
+    var keepingConversation = false
     @Published var selected = "" { didSet {
         if selected != oldValue {
             UserDefaults.standard.set(selected, forKey: "selected")
             adapter = ""
-            newChat()
+            newChatForModel()
         }
     }}
-    @Published var adapter = "" { didSet { if adapter != oldValue { newChat() } } }
+    @Published var adapter = "" { didSet { if adapter != oldValue { newChatForModel() } } }
     @Published private(set) var savedAddOns: [SavedAddOn] = []
     @Published var removedAddOnName: String?
     @Published var adding = false
@@ -164,6 +170,10 @@ final class Workspace: ObservableObject {
     @Published var turns: [Turn] = []
     var archive: ChatArchive?
     @Published var projects: [ChatProject] = []
+    let knowledge: KnowledgeWorker
+    @Published var collections: [KnowledgeCollection] = []
+    @Published var collectionChoice: String?
+    @Published var knowledgeBusy = false
     @Published var history: [ChatSummary] = []
     @Published var activeChat: UUID?
     @Published var draftProject: UUID?
@@ -176,6 +186,7 @@ final class Workspace: ObservableObject {
     @Published var historyFilter: UUID?
     @Published var projectCreator = false
     @Published var saveFailed = false
+    @Published var exportingPDF = false
     var draftID = UUID()
     @Published var prompt = ""
     @Published var streaming = false
@@ -189,7 +200,11 @@ final class Workspace: ObservableObject {
         let size = loadedWindow ?? model?.estimatedWindow ?? 8192
         return usesMedia && (hasMedia || filesToSend.contains { $0.kind != .document }) ? min(size, 8192) : size
     }
-    var documentBudget: Int { min(384_000, max(24_000, chatWindow * 3 / 1000 * 1000)) }
+    // The import limit is independent of the model prompt. Only selected
+    // passages enter the prompt in document chat.
+    let documentBudget = 384_000
+    lazy var retriever = DocumentRetriever(worker: knowledge)
+    @Published var useSavedFiles = true
     let studio: TrainingStudio
     private var studioObserver: AnyCancellable?
     @Published var dataFolder: URL?
@@ -259,6 +274,7 @@ final class Workspace: ObservableObject {
         let toolsBase = Self.root
         #endif
         studio = TrainingStudio(root: toolsBase)
+        knowledge = KnowledgeWorker(root: toolsBase, python: Self.python, runtime: Self.runtime)
         discovery = CatalogStore(directory: toolsBase.appendingPathComponent("Catalog"))
         toolSettings = ToolSettings(directory: toolsBase.appendingPathComponent("Tools"))
         studioObserver = studio.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
@@ -281,12 +297,16 @@ final class Workspace: ObservableObject {
         }
         reload()
         if installed && model != nil { page = .chat }
+        if installed && FileManager.default.fileExists(atPath: toolsBase.appendingPathComponent("Knowledge/Library.sqlite").path) {
+            Task { await refreshCollections() }
+        }
         checkDevices()
     }
     func reload() {
         chatChecks.removeAll()
         mediaInstalled = FileManager.default.isExecutableFile(atPath: Self.mediaRoot.appendingPathComponent("bin/python").path)
             && FileManager.default.fileExists(atPath: Self.mediaRoot.appendingPathComponent(".ready").path)
+        chatInstalled = FileManager.default.fileExists(atPath: Self.root.appendingPathComponent("Chat-1/.ready").path)
         installed = FileManager.default.isExecutableFile(atPath: Self.python.path)
             && FileManager.default.fileExists(atPath: Self.root.appendingPathComponent("Engine-0.33/lib/python3.12/site-packages/mlx_lm").path)
         textEngines = MacCapacity.read(self).textEngines
@@ -575,20 +595,31 @@ final class Workspace: ObservableObject {
             if !stopping { chatChecks[path] = completedAction && problem == nil && p.terminationStatus == 0 }
             checkingPath = nil
         }
-        if job == .media { endReply(restoreEmpty: !completedAction) }
-        else { cancelReply() }
+        let retry = job == .media && streaming && !stopping && completedAction && problem == nil &&
+            p.terminationStatus == 0 ? retryPrompt : nil
+        if job == .media {
+            if retry == nil { endReply(restoreEmpty: !completedAction || stopping) }
+        } else { cancelReply() }
         process = nil; job = nil; key = ""; status = ""; fraction = nil; stopping = false; pendingChat = false
         loadedWindow = nil
         loadedCredentials.removeAll()
         supportsTools = false
         proposal = nil
+        if let retry { retryReply(retry) }
     }
 }
 
 extension Workspace {
     func endReply(restoreEmpty: Bool) {
         guard streaming else { return }
+        if turns.last?.stoppedLoop == true { checkDocumentReply() }
         proposal = nil
+        if let index = turns.indices.last, let original = turns[index].firstAttempt,
+           restoreEmpty || turns[index].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            turns[index].text = original
+            turns[index].firstAttempt = nil
+            turns[index].hitReplyLimit = false
+        }
         if let index = turns.indices.last, turns[index].role == "assistant", turns[index].stoppedLoop == nil {
             turns[index].stoppedLoop = turns[index].repeating
         }
@@ -639,10 +670,40 @@ extension Workspace {
             answerFromClock(reading, text: text)
             return
         }
-        if promptTurns.contains(where: { $0.files.contains { $0.pdf?.needsReview == true } }) {
-            let next = Turn(role: "user", text: text, files: filesToSend)
-            let input = ChatPrompt(promptTurns + [next], tools: !chosenConnections.isEmpty)
-            let files = input.document?.files(in: promptTurns + [next]) ?? input.turns.flatMap(\.files)
+        var next = Turn(role: "user", text: text, files: filesToSend)
+        let closing = ChatContinuity.closes(next, after: turns.last)
+        let selectedSource = closing ? nil : selectedCollection
+        if selectedSource != nil && !chosenConnections.isEmpty {
+            problem = "Choose either a collection or tools for this reply. This keeps saved text out of tool calls."
+            return
+        }
+        if !next.files.isEmpty { collectionChoice = "" }
+        next.knowledgeChoice = collectionChoice
+        let history = selectedSource == nil ? chatInputTurns + [next] : [next]
+        var input = ChatPrompt(history, tools: !chosenConnections.isEmpty, useSavedFiles: useSavedFiles)
+        if closing, turns.last?.documentReply?.collection != nil, chosenConnections.isEmpty {
+            var acknowledgment = next
+            acknowledgment.text += "\nRespond in a few words. No follow-up question."
+            input = ChatPrompt([acknowledgment])
+        }
+        if let selectedSource {
+            input.document = DocumentReply(fileIDs: [], task: ChatPrompt.task(for: text), collection: selectedSource.id,
+                                           collectionName: selectedSource.name)
+        }
+        if let scope = input.document, next.files.isEmpty, chosenConnections.isEmpty,
+           ChatPrompt.needsClarification(text) {
+            turns.append(next)
+            turns.append(Turn(role: "assistant", text: "Which part of the document would you like me to explain?",
+                              documentReply: scope, replyModel: "MLX Pro"))
+            prompt = ""
+            tokens = 0
+            lastPromptTokens = nil
+            saveConversation()
+            return
+        }
+        let topic = selectedSource.flatMap { ChatPrompt.priorTopic(in: turns, collection: $0.id, question: text) }
+        if history.contains(where: { $0.files.contains { $0.pdf?.needsReview == true } }) {
+            let files = input.document?.files(in: history) ?? input.turns.flatMap(\.files)
             if files.contains(where: { $0.pdf?.needsReview == true }) {
                 problem = "An older scan in this chat needs a check. Start a new chat and attach the original PDF again."
                 return
@@ -664,11 +725,77 @@ extension Workspace {
             catch { problem = error.localizedDescription; return }
             chosenConnections = []
         } else { ids = [] }
-        turns.append(Turn(role: "user", text: text, files: filesToSend))
+        turns.append(next)
         lastPromptTokens = nil
         prompt = ""; filesToSend = []; streaming = true
-        let input = ChatPrompt(promptTurns, tools: !ids.isEmpty)
-        let context = input.turns
+        turns.append(Turn(role: "assistant", text: "", documentReply: input.document,
+                          offeredConnections: offered.isEmpty ? nil : offered, replyModel: model?.title))
+        guard input.document != nil else { generateReply(input, ids: ids); return }
+        let id = UUID()
+        requestID = id
+        // Keep room for the question, template and reply. The worker still
+        // verifies the actual token count with the selected model's tokenizer.
+        let budget = min(14_000, max(0, chatWindow - limit - 512 - text.utf8.count))
+        response = Task {
+            do {
+                let ready: ChatPrompt
+                if let selectedSource {
+                    ready = try await input.withKnowledge(selectedSource, worker: knowledge, retriever: retriever, budget: budget, query: text,
+                                                          prior: topic, history: Array(turns.dropLast(2)))
+                } else {
+                    ready = try await input.grounded(in: history, using: retriever, budget: budget)
+                }
+                guard requestID == id, streaming, !Task.isCancelled else { return }
+                response = nil
+                turns[turns.count - 1].documentReply = ready.document
+                guard ready.document?.passages?.isEmpty == false || ready.document?.matches?.isEmpty == false else {
+                    turns[turns.count - 1].text = "I couldn’t find matching text. Try a word or name from the file."
+                    turns[turns.count - 1].documentReply?.fromSearch = true
+                    endReply(restoreEmpty: false)
+                    return
+                }
+                if let document = ready.document, let finding = DocumentCheck.review(
+                    question: text, previous: selectedSource == nil ? input.topic : topic,
+                    document: document, files: document.files(in: history)
+                ) {
+                    let last = turns.count - 1
+                    turns[last].documentReply?.fromSearch = true
+                    turns[last].documentReply?.warning = finding.note
+                    turns[last].text = finding.text
+                    turns[last].stoppedLoop = false
+                    endReply(restoreEmpty: false)
+                    return
+                }
+                generateReply(ready, ids: ids)
+            } catch {
+                guard requestID == id, !Task.isCancelled else { return }
+                problem = error.localizedDescription
+                response = nil
+                endReply(restoreEmpty: true)
+            }
+        }
+    }
+
+    private var retryPrompt: ChatPrompt? {
+        // A previous failed pair may contain an unreviewed scan or media
+        // which the original prompt excluded. Apply the same filter here.
+        guard streaming, !stopping, turns.last?.repeating == false, turns.last?.documentReply == nil else { return nil }
+        return ChatContinuity.retry(chatInputTurns)
+    }
+
+    private func retryReply(_ input: ChatPrompt) {
+        let i = turns.count - 1
+        turns[i].firstAttempt = turns[i].text
+        turns[i].text = ""
+        lastPromptTokens = nil
+        generateReply(input, ids: [])
+    }
+
+    private func generateReply(_ input: ChatPrompt, ids: Set<String>) {
+        // Preserve complete exchanges at the native request boundary. Let
+        // LlamaIndex budget them again with the selected model's tokenizer.
+        let nativeChat = ids.isEmpty && !input.turns.contains { turn in turn.files.contains { $0.kind != .document } }
+        let context = nativeChat ? Array(input.turns.suffix(255)) : input.turns
         if usesMedia {
             let payload: [[String: Any]] = context.map { turn in
                 let images = turn.files.filter { $0.kind == .image || $0.kind == .video }.flatMap(\.data)
@@ -676,8 +803,9 @@ extension Workspace {
                 return ["role": turn.role, "content": turn.content,
                         "images": images.map { $0.base64EncodedString() }, "audio": audio.map { $0.base64EncodedString() }]
             }
-            turns.append(Turn(role: "assistant", text: "", documentReply: input.document))
-            guard let data = try? JSONSerialization.data(withJSONObject: ["messages": payload, "limit": limit]),
+            var request: [String: Any] = ["messages": payload, "limit": limit]
+            if nativeChat { request["mlx_context"] = input.engineContext }
+            guard let data = try? JSONSerialization.data(withJSONObject: request),
                   data.count <= 16 * 1024 * 1024 else {
                 problem = "This chat exceeds the media limit. Choose smaller files or start a new chat."
                 endReply(restoreEmpty: true)
@@ -688,8 +816,6 @@ extension Workspace {
             return
         }
         let messages = context.map { ["role": $0.role, "content": $0.content] }
-        turns.append(Turn(role: "assistant", text: "", documentReply: input.document,
-                          offeredConnections: offered.isEmpty ? nil : offered))
         var request = URLRequest(url: URL(string: endpoint + "/chat/completions")!)
         request.httpMethod = "POST"
         request.timeoutInterval = 180
@@ -700,6 +826,7 @@ extension Workspace {
             "model": servingName, "messages": messages, "stream": true, "max_tokens": limit
         ]
         if !ids.isEmpty { body["mlx_tools"] = ids.sorted(); body["mlx_review"] = true }
+        if nativeChat { body["mlx_context"] = input.engineContext }
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         let id = UUID(); requestID = id
         response = Task {
@@ -761,6 +888,7 @@ extension Workspace {
                 guard requestID == id, !Task.isCancelled else { return }
                 turns[turns.count - 1].hitReplyLimit = try stream.completed() == .length
                 checkDocumentReply()
+                if ids.isEmpty, let retry = retryPrompt { retryReply(retry) }
             } catch {
                 if requestID == id {
                     problem = error.localizedDescription

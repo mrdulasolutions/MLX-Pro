@@ -128,6 +128,7 @@ struct APIUser: Codable, Identifiable {
     var grants: Set<String> = []
     // Keys created before network sharing was added remain local.
     var networkAllowed: Bool?
+    var knowledge: Set<String>?
 
     mutating func issue() throws -> String {
         var bytes = [UInt8](repeating: 0, count: 32)

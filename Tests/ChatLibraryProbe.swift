@@ -55,6 +55,7 @@ struct ChatLibraryProbe {
         try require(models.count == 3, "Missing models")
         let folder = dir.appendingPathComponent("history")
         let d = Workspace(historyFolder: folder)
+        d.isolatedHome = dir
         defer { d.stop() }
         d.page = .chat
         d.models = models
@@ -111,12 +112,34 @@ struct ChatLibraryProbe {
         d.removeProject(clips)
         try require(d.history.first?.project == nil, "Removing project deleted its chat")
         print("PASS document, archive, relaunch, model restore, move, rename and project removal")
+        d.prompt = "Spell the project name."
+        d.switchChatModel(to: models[2].id)
+        try require(!d.viewOnly && d.prompt == "Spell the project name." && d.current?.id == chat.id &&
+                    d.current?.title == "Project brief" && d.turns.first?.files.count == 1 &&
+                    d.lastPromptTokens == nil && d.loadedWindow == nil, "Switch lost state")
+        let continued = try await ask(d, "Which project is named in the file?")
+        try require(continued.lowercased().contains("apricot") && d.current?.id == chat.id &&
+                    d.turns.last?.documentReply?.files(in: d.turns).count == 1, "File lost after switching")
+        d.newChat()
+        d.openChat(d.history.first { $0.id == chat.id }!)
+        try require(d.selected == models[2].id && d.turns.count == 4 && d.turns[1].replyModel == models[0].title &&
+                    d.turns[3].replyModel == models[2].title, "Switch not saved")
+        d.switchChatModel(to: models[0].id)
+        let resumed = try await ask(d, "What is the project called?")
+        try require(d.history.count == 1 && d.activeChat == chat.id &&
+                    resumed.lowercased().contains("apricot") && !d.turns.last!.repeating, "Return to original model")
+        d.stop()
+        try await wait(d) { d.idle }
+        print("PASS Qwen → Gemma → reopen → Qwen, saved transcript, draft, file, labels and model window")
         d.selected = models[1].id
         try require(d.loadedWindow == nil && d.chatWindow == 8192 && d.lastPromptTokens == nil, "Switch resets context")
         do {
             try d.validateFiles([textFile])
-            throw ChatFailure("Small model exceeded document limit")
-        } catch let error as ChatFailure where error.localizedDescription.contains("24 KB") {}
+            let tooLong = ChatAttachment(kind: .document, name: "TooLong.txt", text: String(repeating: "b", count: 384001))
+            try d.validateFiles([tooLong])
+            throw ChatFailure("Exceeded chat import limit")
+        } catch let error as ChatFailure where error.localizedDescription.contains("384 KB") {}
+        try d.validateFiles([textFile])
         try require(d.restriction(.image) == nil && d.restriction(.video) == nil && d.restriction(.audio) != nil, "Vision gates")
         d.adapter = "test"
         try require(d.restriction(.image) != nil, "Adapter gate")
@@ -136,6 +159,10 @@ struct ChatLibraryProbe {
         print("PASS context windows on selection, launch, model switch and media", models.map(\.estimatedWindow))
         try require(sound.lowercased().contains("bicycle") && sound.lowercased().contains("library"), "Audio was not understood")
         let saved = d.history[0]
+        d.switchChatModel(to: models[0].id)
+        try require(d.problem != nil && d.current?.id == saved.id && d.selected == models[2].id,
+                    "Incompatible model accepted a saved audio clip")
+        d.problem = nil
         d.newChat()
         d.openChat(saved)
         let next = try await ask(d, "What color was the bicycle? Reply with just the color.")

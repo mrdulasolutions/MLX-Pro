@@ -16,9 +16,29 @@ extension Workspace {
     var usesMedia: Bool { mediaModel && adapter.isEmpty && !online }
     var needsMediaSetup: Bool { usesMedia && !mediaInstalled }
     var hasMedia: Bool { promptTurns.contains { $0.files.contains { $0.kind != .document } } }
+    var canChooseFiles: Bool {
+        !hasMedia && filesToSend.isEmpty && turns.contains { $0.files.contains { $0.kind == .document } }
+    }
+
+    // With saved files off, keep subsequent conversation but omit earlier
+    // file turns and their answers, even on a retry or tool request.
+    var chatInputTurns: [Turn] {
+        // Collection evidence belongs to one scoped answer. Never replay
+        // it into another collection, an MCP request, or ordinary chat.
+        var history = [Turn]()
+        for turn in promptTurns {
+            if turn.documentReply?.collection != nil {
+                if history.last?.role == "user" { history.removeLast() }
+            } else { history.append(turn) }
+        }
+        guard !useSavedFiles, let last = history.lastIndex(where: {
+            $0.documentReply != nil || $0.files.contains { $0.kind == .document }
+        }) else { return history }
+        return Array(history.dropFirst(last + (history[last].role == "user" ? 2 : 1)))
+    }
     var needsPDFReview: Bool { filesToSend.contains { $0.pdf?.needsReview == true } }
     var canSend: Bool {
-        !chatBusy && !viewOnly && !studio.drafting && (online || canLoad) && !needsMediaSetup && !needsPDFReview
+        !chatBusy && !viewOnly && !studio.drafting && (online || canLoad) && chatInstalled && !needsMediaSetup && !needsPDFReview
             && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -60,12 +80,55 @@ extension Workspace {
         if !saveFailed { activeChat = chat.id }
     }
 
+    func newChatForModel() {
+        guard !keepingConversation else { return }
+        let source = collectionChoice
+        newChat(in: activeChat == nil ? draftProject : current?.project)
+        collectionChoice = source
+    }
+
+    /// Only an explicit choice in Chat continues the same conversation.
+    /// Training, opening an archive and selecting a server keep their own behavior.
+    func switchChatModel(to id: String) {
+        guard idle, !chatBusy, !viewOnly, !saveFailed, selected != id,
+              let next = models.first(where: { $0.id == id }) else { return }
+        for file in promptTurns.flatMap(\.files) + filesToSend where file.kind != .document {
+            let supported = file.kind == .audio ? next.inputs.sound : next.inputs.vision
+            guard supported else {
+                problem = "\(next.title) can’t read the media in this chat. Choose another model or start a new chat."
+                return
+            }
+        }
+        var transcript = turns
+        if let chat = current {
+            for i in transcript.indices where transcript[i].role == "assistant" && transcript[i].replyModel == nil {
+                transcript[i].replyModel = chat.modelName
+            }
+            let updated = ChatSummary(id: chat.id, title: chat.title, project: chat.project,
+                                      model: id, modelName: next.title, adapter: "", updated: .now)
+            guard updateHistory({ try $0.save(updated, turns: transcript) }) else { return }
+        }
+        keepingConversation = true
+        defer { keepingConversation = false }
+        selected = id
+        turns = transcript
+        loadedWindow = nil
+        lastPromptTokens = nil
+        rate = 0
+        chosenConnections.removeAll()
+        declinedTool = nil
+        problem = nil
+    }
+
     func newChat(in project: UUID? = nil) {
         guard !streaming && !pendingChat else { return }
         activeChat = nil
         lastPromptTokens = nil
         draftProject = project
         draftID = UUID()
+        retriever = DocumentRetriever(worker: knowledge)
+        collectionChoice = nil
+        useSavedFiles = true
         chosenConnections.removeAll()
         declinedTool = nil
         proposal = nil
@@ -88,6 +151,7 @@ extension Workspace {
             }
             newChat(in: chat.project)
             activeChat = chat.id
+            collectionChoice = content.last(where: { $0.role == "user" })?.knowledgeChoice
             turns = content.map { stored in
                 var turn = stored
                 if turn.role == "assistant" && turn.stoppedLoop == nil { turn.stoppedLoop = turn.repeating }
@@ -114,7 +178,16 @@ extension Workspace {
     }
 
     func removeProject(_ project: ChatProject) {
-        if updateHistory({ try $0.removeProject(project.id) }), draftProject == project.id { draftProject = nil }
+        guard updateHistory({ try $0.removeProject(project.id) }) else { return }
+        if draftProject == project.id { draftProject = nil }
+        if let group = collections.first(where: { $0.project == project.id }) {
+            Task {
+                do {
+                    _ = try await knowledge.run(.init(op: "link", collection: group.id))
+                    await refreshCollections()
+                } catch { problem = error.localizedDescription }
+            }
+        }
     }
 
     func removeChat(_ chat: ChatSummary) {

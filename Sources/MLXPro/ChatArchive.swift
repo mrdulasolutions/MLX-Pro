@@ -106,7 +106,8 @@ final class ChatArchive {
         encoder.outputFormat = .binary
         try execute("""
             INSERT INTO chats VALUES(?,?,?,?,?,?,?,?)
-            ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,transcript=excluded.transcript
+            ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,transcript=excluded.transcript,
+                model=excluded.model,modelName=excluded.modelName,adapter=excluded.adapter
             """, [chat.id.uuidString, chat.title, chat.project?.uuidString, chat.model, chat.modelName,
                   chat.adapter, String(chat.updated.timeIntervalSince1970)], data: try encoder.encode(turns))
     }

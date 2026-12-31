@@ -7,6 +7,7 @@
 - **Chat** lets you ask a question. Send a message and MLX Pro starts the model for you.
 - **Cluster** lets several Macs run one large model. For two Macs, enter the other Mac’s login and cable port. See [Connect Macs](Cluster.md).
 - **Server** lets other apps use the model. You can keep chatting while you share. See [Share a model](Network.md).
+- **Knowledge** lets you [search a saved set of files](Knowledge.md) and use it in a chat or project.
 - **Training** lets you turn your own notes, documents and selected chat replies into examples. See [Teach a model](Training.md).
 
 ## Try it
@@ -36,11 +37,27 @@ The **Fits** badge estimates single-Mac chat memory and disk space. **Tight fit*
 
 The engine check distinguishes a known architecture from a specific conversion tested in MLX Pro. To check installed weights, stop the active job and choose **Test on This Mac** from the model's menu. MLX Pro runs a short, fixed text prompt through the base model in an offline worker. This leaves selection, chat history, adapters and API settings alone. The result lasts until the library reloads or the app closes. A successful test checks basic generation. Feature support, accuracy and larger prompts need separate evaluation.
 
+## Switch models in a chat
+
+Open **Chat** and choose another model at the top. If the picker is locked, wait for the reply to end. Stop the server first when it is safe. Stopping a shared server disconnects other users.
+
+The chat keeps its name, project, files and draft. Each reply shows which model wrote it. Reopening the chat selects the last model you chose when the app is idle. A smaller model may see fewer earlier messages. The full chat stays saved.
+
+The new model starts without an add-on or selected tools. Choose tools again if the new model supports them. If the chat contains a photo, video or sound, pick a model that can read it. Use **New Chat** to start fresh.
+
+After an upgrade, **Set Up Chat** downloads the pinned chat library if needed. File search and answers run locally. You can check a reply against the saved source. Models can still make mistakes.
+
 ## Organize chats
 
 Choose Chat to search past conversations by title or model. The folder button creates a project. Select a project and choose New Chat. The menu beside a chat lets you rename it, move it or delete it. Removing a project keeps the conversations. Projects organize the list and do not share context between conversations.
 
 MLX Pro saves replies, prompts and prepared attachments to Chats/History.sqlite under Application Support. The file has user-only permissions and no separate encryption. Local backups may include it. API-only calls and unsent drafts are outside history. Earlier memory-only versions have no saved transcripts to migrate. Save any important text before quitting an older build.
+
+## Export a chat as a PDF
+
+Open the chat and choose **File → Export Chat as PDF** or press **Shift-Command-E**. You can also use the export button beside **New Chat**. For a different conversation, open its **…** menu in History. Choose a file name and folder, then click **Export**. Wait for the current reply to finish before you export.
+
+The PDF includes every saved message in order, even those outside the window. It includes earlier reply attempts, warnings, tool names, file names and available page references. It leaves out unsent drafts, original attachments, hidden instructions, tool arguments and the text behind collapsed source references. Anything quoted in a message remains in the PDF. Review the PDF before sharing it.
 
 ## Attach local files
 
@@ -54,7 +71,7 @@ Choose the paperclip or drop a local file into Chat. Add your question and send.
 | MOV, MP4 and M4V | Four evenly spaced stills in order, without audio | Supported local vision model |
 | WAV, AIFF, MP3, AAC, FLAC, CAF and M4A | 16 kHz mono audio, up to 30 seconds | Full Gemma 4 with audio encoder |
 
-The app accepts six files per message. Choose **Context** under the Chat box to see the selected model’s space, the reply reserve and the last prompt size. The allowance for extracted document text scales from 24 KB to 384 KB. The actual token count can impose a smaller limit. A chat can hold up to eight images or frames and one sound clip. Use up to 32 MB per file or 300 MB for a video. The history database stores the processed inputs so follow-ups work without the originals. See [support and design notes](Release.md) for verified models.
+The app accepts six files per message. Choose **Context** under the Chat box to see the selected model’s space, the reply reserve and the last prompt size. You can add up to 384 KB of document text in a text chat, or 24 KB in a chat with images, video or sound. The actual token count can impose a smaller limit. A chat can hold up to eight images or frames and one sound clip. Use up to 32 MB per file or 300 MB for a video. The history database stores the processed inputs so follow-ups work without the originals. See [support and design notes](Release.md) for verified models.
 
 ## Check a PDF
 
@@ -64,7 +81,13 @@ The reader checks selectable text, reads the page image and tries smaller sectio
 
 ## Ask about a document
 
-Ask what a file is about, then ask for the details. For a file question, Chat puts the source text beside your current question so a previous summary can’t pass for evidence. You can reopen a saved chat and ask another question without attaching the same document again. Click **View source** to see the text the app read. Check scans against the original.
+When a form lists several IDs, check the label for each one. Ask for the exact field you want, such as “What is the employer ID?” To challenge a reply, ask “Are you sure?” or name the label you want checked. Chat can show lines from the same file under **MLX Pro · From your files**. A dated letter can show what was true when it was written. To check what is true today, use a recent record.
+
+Attach a file and ask about it. For a short file, Chat can read the whole thing. For a long file, Chat looks for matching parts on your Mac. It checks words and, when available, their meaning in English. Asking for a broad summary of a long file can skip details. Ask about a specific topic to find more.
+
+Choose **See text sent to the model** to read the passages for that answer. A quote beside a number shows a matching line. If a reply gives just one number and the source lists several amounts, Chat can show those rows together. Open **Show model reply** to see the number the model picked. Check that the label fits your question. Choose **View source** to see the full saved text. Check scans against the original.
+
+You can reopen a chat and keep asking questions. To change topics, turn off **Use files from this chat**. This leaves your files in History. Opening a chat turns file use back on.
 
 If the model repeats a paragraph or gives an amount that doesn’t match the source, Chat can show lines from the file. Choose **Show model reply** to inspect the answer. The checks can miss errors, including a real amount taken from the wrong row. Chat uses the latest attached group by default. Name a file or ask to compare both files to change the scope. Tool requests and conversations with pictures, sound or video keep their usual message order. These changes are local to Chat. The API still returns the model’s answer.
 
@@ -104,6 +127,8 @@ Use **Tools → API Access** to issue and revoke individual keys. A new key can 
 In **Server**, start a text model or use the one already running in Chat or Cluster. Models marked **Chat only** need the media engine. Choose a model that can run text requests, such as Qwen3 or Gemma 4 E2B. For an app on this Mac, use **Add Local User**, the local URL and the model ID. Keep the owner key private. It changes each time the server starts. User keys last until you replace or revoke them.
 
 For another device, choose **Add Network User** or turn on **Allow network access** in **API Access**. Pick a private network and choose **Start Sharing**. Give the user the network URL, model ID and public certificate. Send their key privately. The client must support a trusted server certificate. **Stop Sharing** keeps Chat running. Sharing is off at launch. Read the [network guide](Network.md) before sharing.
+
+[Knowledge](Knowledge.md#api) adds optional collection search and source passages. Grant access to each collection separately.
 
 Use the OpenAI chat completions protocol with text-only messages, optional streaming, and temperature zero. Omit unsupported parameters. GET /v1/models lists the single loaded model. GET /v1/tools lists permitted tools. POST /v1/tools/call invokes a tool. Use the optional mlx_tools array for model-driven calls. POST /v1/chat/completions accepts up to 256 KiB and 256 messages, with a maximum of 4,096 output tokens. The [context window](Context.md) for the prompt and reply depends on the loaded model and memory estimates. A cluster uses the smallest window among its Macs. The example on the server screen expects MLX_PRO_KEY in the client's environment.
 

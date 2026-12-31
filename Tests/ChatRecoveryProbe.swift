@@ -35,6 +35,38 @@ struct ChatRecoveryProbe {
         try bitmap.representation(using: .png, properties: [:])!.write(to: dir.appendingPathComponent(name + ".png"))
     }
 
+    static func retryChecks(_ d: Workspace) async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let port = Int(env["RETRY_PORT"] ?? ""), let reply = env["RETRY_ANSWER"] else {
+            throw ChatFailure("Run with Tests/check-chat-recovery.sh")
+        }
+        let originalPort = d.port
+        d.port = port
+        d.key = "fixture"
+        d.servingName = "fixture"
+        defer { d.port = originalPort; d.key = ""; d.servingName = ""; d.newChat() }
+        for (index, question) in ["Where is the park?", "How long is the trail?", "Is there a delay?"].enumerated() {
+            d.newChat()
+            d.turns = [Turn(role: "user", text: "What can I see in town?"), Turn(role: "assistant", text: reply)]
+            d.prompt = question
+            d.send()
+            if index == 2 {
+                try await wait(d) { d.turns.last?.firstAttempt != nil }
+                try await Task.sleep(for: .milliseconds(200))
+                d.cancelReply()
+            }
+            try await wait(d) { !d.chatBusy }
+            guard let chat = d.current else { throw ChatFailure("unsaved retry") }
+            d.openChat(chat)
+            try check(d.turns.count == 4 && d.turns[2].text == question, "one pair only, original prompt saved")
+            try check(d.turns.last?.firstAttempt == (index == 2 ? nil : reply), "saved first reply or restored after cancel")
+            try check(d.turns.last?.text == (index == 0 ? "The park is across the river." : reply), "retry response")
+            try check(d.sameAnswerAgain == (index != 0), "duplicate warning after one attempt")
+            if index == 0 { try await snapshot(d, "Retry") }
+        }
+        print("PASS retry, still duplicated, cancellation and reopen")
+    }
+
     static func run() async throws {
         _ = NSApplication.shared
         let d = Workspace(historyFolder: dir.appendingPathComponent("History"))
@@ -88,6 +120,26 @@ struct ChatRecoveryProbe {
         try check(!d.sameAnswerAgain, "same question")
         d.turns[2].text = "Second"
         try check(d.sameAnswerAgain && d.promptTurns.count == 4, "offer a fresh draft for identical complete replies")
+        let continued = ChatPrompt(d.turns + [Turn(role: "user", text: "Next topic")])
+        try check(continued.turns.map(\.text) == ["First", reply, "Next topic"], "duplicate leaves history only")
+        var repeated = d.turns
+        repeated[0].text = "OK"
+        repeated[2].text = "OK"
+        try check(ChatContinuity.copiedLastAnswer(repeated), "identical acknowledgments with long answers")
+        repeated[2].text = "Repeat that verbatim"
+        try check(ChatContinuity.retry(repeated) == nil, "intentional copies")
+        repeated[2].text = "Show me something else"
+        repeated[3].offeredConnections = ["Test connector"]
+        try check(ChatContinuity.retry(repeated) == nil, "never replay tools")
+        try check(!ChatContinuity.copied(reply + " $100", previous: reply + " $200"), "changed number")
+        try check(!ChatContinuity.copied(reply + " $100", previous: reply + " £100"), "changed currency")
+        try check(ChatContinuity.copied("**" + reply + "**", previous: reply), "format-only copy")
+        let offer = [Turn(role: "user", text: "When does it close?"),
+                     Turn(role: "assistant", text: "At four. Would you like to know when it opens?"),
+                     Turn(role: "user", text: "OK")]
+        try check(ChatPrompt(offer).turns.map(\.text) == offer.map(\.text), "keep a pending question")
+        try check(!ChatContinuity.acknowledgment("ok?") && !ChatContinuity.acknowledgment("OK, explain"),
+                  "questions and requests are not acknowledgments")
         try await snapshot(d, "Repeated")
         d.prompt = "Keep my draft"
         d.openFreshDraft()
@@ -101,6 +153,7 @@ struct ChatRecoveryProbe {
         try check(!d.sameAnswerAgain, "short matching answers are common")
         print("PASS media, file alignment, long paragraphs, repeated complete replies and draft protection")
 
+        try await retryChecks(d)
         d.newChat()
         if let path = CommandLine.arguments.dropFirst().first {
             d.adapter = path

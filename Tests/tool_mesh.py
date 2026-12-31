@@ -52,6 +52,8 @@ def rank():
             raise AssertionError("A worker accessed coordinator security settings.")
 
         tool_policy._policy = forbidden
+        import knowledge
+        knowledge.database = knowledge.lookup = forbidden
     serve_node(cfg, ring)
 
 
@@ -84,6 +86,14 @@ def check(home, count, original):
               "users": [reader]}
     access.write_text(json.dumps(policy))
     access.chmod(0o600)
+    search = ROOT / "Search-1"
+    if (search / ".ready").exists():
+        import knowledge
+        (path / "Search-1").symlink_to(search, target_is_directory=True)
+        group = knowledge.handle(path, dict(op="create", name="Handbook"))["collections"][0]["id"]
+        text = "The visitor entrance is on Salem Street."
+        sample = dict(attachment=dict(name="Guide", text=text), parts=[dict(start=0, end=len(text), page=3)])
+        knowledge.handle(path, dict(op="add", collection=group, sources=[sample]))
     connections = {"entry": {"id": "fixture", "transport": "stdio", "command": sys.executable,
                               "args": ["-IBu", str(HERE), "mcp"], "env": {"TEST_ONLY_CREDENTIAL": secrets.token_urlsafe()}}}
     env = dict(os.environ, HOME=str(home))
@@ -151,6 +161,23 @@ def check(home, count, original):
         reader["networkAllowed"] = True
         access.write_text(json.dumps(policy))
         assert [t["id"] for t in api("tools", secure=True)["data"]] == [KEY]
+        if (search / ".ready").exists():
+            question = "Where is the visitor entrance?"
+            body = {"model": MODEL, "messages": [{"role": "user", "content": question}],
+                    "mlx_knowledge": group, "max_tokens": 90}
+            api("chat/completions", body, 403, secure=True)
+            reader["knowledge"] = [group]
+            access.write_text(json.dumps(policy))
+            allowed = api("knowledge", secure=True)["data"]
+            assert allowed == [{"id": group, "name": "Handbook"}]
+            hits = api("knowledge/search", {"collection": group, "query": question}, secure=True)["data"]
+            assert hits[0]["page"] == 3 and hits[0]["text"] == text
+            reply = api("chat/completions", body, secure=True)["choices"][0]["message"]
+            assert "Salem" in reply["content"] and reply["mlx_sources"] == hits, reply
+            reader["knowledge"] = []
+            access.write_text(json.dumps(policy))
+            api("chat/completions", body, 403, secure=True)
+            print(f"PASS {count} rank(s), coordinator search, HTTPS citations and access revocation", flush=True)
         direct = {"tool": KEY, "arguments": {"city": "Oslo"}}
         assert "Oslo" in api("tools/call", direct)["content"][0]["text"]
         prompt = "What is the current weather in Paris? Call get_weather once for Paris, then report the temperature."

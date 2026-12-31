@@ -15,8 +15,8 @@ import library
 from tool_policy import Access, ToolError
 
 PRIVATE = tuple(map(ipaddress.ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
-ROUTES = {b"GET": {b"/v1/models", b"/v1/tools"},
-          b"POST": {b"/v1/chat/completions", b"/v1/tools/call"}}
+ROUTES = {b"GET": {b"/v1/models", b"/v1/tools", b"/v1/knowledge"},
+          b"POST": {b"/v1/chat/completions", b"/v1/tools/call", b"/v1/knowledge/search"}}
 MAX_BODY = 256 * 1024
 
 

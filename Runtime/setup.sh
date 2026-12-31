@@ -28,3 +28,4 @@ else
     exit 1
 fi
 "$runtime/bin/python" -I -c 'import mlx.core, mlx_lm, mlx_lm.lora; print(mlx.core.device_info()["device_name"])'
+"$runtime/bin/python" -IB "$(dirname "$0")/setup_chat.py"

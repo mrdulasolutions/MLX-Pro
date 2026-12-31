@@ -34,7 +34,7 @@ Only select trusted services. A call can send information from prompts, previous
 
 ## Give a client access
 
-**Tools → API Access** issues a separate key for each person or app. Copy it once and store it securely. Avoid using a shared clipboard. An enabled key can run the current model and starts with no tool grants. Approve specific tools, disable the key, replace it or delete the user. The session owner key has all enabled approvals and changes on restart. Only the Mac app manages permissions. Anyone with access to the signed-in Mac account can administer the app.
+**Tools → API Access** issues a separate key for each person or app. Copy it once and store it securely. Avoid using a shared clipboard. An enabled key can run the current model and starts with no tool or [collection grants](Knowledge.md#api). Approve specific tools, disable the key, replace it or delete the user. The session owner key has all enabled approvals and changes on restart. Only the Mac app manages permissions. Anyone with access to the signed-in Mac account can administer the app.
 
 User grants permit direct and model-driven calls **without interactive review**. Each grant covers every argument accepted by that tool. For example, Treg’s general-purpose `call` tool can reach many paid operations. Restrict the upstream account or leave that tool ungranted. Each connection uses the same upstream identity for all its callers. These controls do not supply provider-side roles, rate limits, quotas, separate model libraries or operating-system isolation.
 

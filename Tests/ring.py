@@ -40,6 +40,25 @@ try:
         out = json.loads(r.read())["choices"][0]["message"]["content"]
         print("Two MLX ranks:", repr(out))
         assert out
+    # Public callers cannot pass the Mac's private chat fields. A local
+    # owner request should work with the same sharded model, including
+    # following an ordinary API request without reloading either worker.
+    body = dict(model=model.name, max_tokens=40,
+                messages=[dict(role="user", content="What is the project name?")],
+                mlx_context=dict(mode="question", sources=["Brief.txt\nThe project name is Apricot."]))
+    for native in (False, True):
+        headers = {"Authorization": "Bearer " + ready["key"]}
+        if native:
+            headers["X-MLX-Pro-Chat"] = "1"
+        c = http.client.HTTPConnection("127.0.0.1", ready["port"], timeout=30)
+        c.request("POST", "/v1/chat/completions", json.dumps(body), headers)
+        r = c.getresponse()
+        result = json.loads(r.read())
+        if native:
+            assert r.status == 200 and "apricot" in result["choices"][0]["message"]["content"].lower(), result
+        else:
+            assert r.status == 400, result
+    print("PASS two-rank native document chat and public request isolation")
 finally:
     for p in workers:
         p.terminate()

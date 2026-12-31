@@ -13,9 +13,8 @@ from context_window import context_for, over_limit
 def respond(path, data):
     from PIL import Image
     import numpy as np
-    from mlx_vlm import load, stream_generate
-    from mlx_vlm.prompt_utils import get_message_json, get_chat_template
-    from mlx_vlm.utils import prepare_inputs, should_add_special_tokens
+    from mlx_vlm import load
+    from mlx_vlm.prompt_utils import get_message_json
 
     cfg = json.loads((path / "config.json").read_text())
     family = cfg.get("model_type")
@@ -43,9 +42,28 @@ def respond(path, data):
             if not 0 < len(pcm) <= 16000 * 30:
                 raise ValueError("Use a sound clip of up to 30 seconds.")
             audio.append(pcm.astype(np.float32) / 32768)
-        messages.append(get_message_json(family, text, role=role, num_images=len(pictures), num_audios=len(sounds)))
+        if "mlx_context" not in data:
+            messages.append(get_message_json(family, text, role=role, num_images=len(pictures), num_audios=len(sounds)))
 
     model, processor = load(str(path), trust_remote_code=False)
+    if "mlx_context" in data:
+        if images or audio:
+            raise ValueError("Use the media path for images and sound.")
+        import local_chat
+        def generate(turns):
+            prepared = [get_message_json(family, m["content"], role=m["role"], num_images=0, num_audios=0)
+                        for m in turns]
+            return decode(model, processor, path, cfg, prepared, [], [], limit)
+        result = local_chat.answer(data["messages"], data["mlx_context"], getattr(processor, "tokenizer", processor),
+                                   context_for(path, cfg), limit, path.name, generate)
+        return bool(str(result).strip())
+    return bool(decode(model, processor, path, cfg, messages, images, audio, limit).strip())
+
+
+def decode(model, processor, path, cfg, messages, images, audio, limit):
+    from mlx_vlm import stream_generate
+    from mlx_vlm.prompt_utils import get_chat_template
+    from mlx_vlm.utils import prepare_inputs, should_add_special_tokens
     # The messages already contain per-turn media markers. Running a processor's
     # media-counting wrapper again can move prior audio to the last user turn.
     # Render the checkpoint template once, then let the processor encode tensors.
@@ -70,18 +88,18 @@ def respond(path, data):
         raise ValueError(over_limit(inputs["input_ids"].size, limit, context))
     options = {"prefill_step_size": 512} if inputs["input_ids"].size > 8192 else {}
     result = None
-    answered = False
+    output = []
     for result in stream_generate(model, processor, prompt, max_tokens=limit, temperature=0,
                                   enable_thinking=False, **options, **inputs):
         if result.text:
-            answered |= bool(result.text.strip())
+            output.append(result.text)
             event("piece", text=result.text)
     if result is None:
         raise ValueError("No output from the model.")
     event("metrics", tokens=result.generation_tokens, rate=round(result.generation_tps, 1),
           memory=round(result.peak_memory, 2))
     event("complete", limited=result.generation_tokens >= limit)
-    return answered
+    return "".join(output)
 
 
 if __name__ == "__main__":

@@ -83,7 +83,7 @@ class Access:
                 return access
         raise ToolError(401, "Local bearer key required.")
 
-    def _grants(self, policy):
+    def _grants(self, policy, field="grants"):
         if self.digest is None:
             return None
         # A duplicate key must never silently inherit another user's rights.
@@ -92,7 +92,11 @@ class Access:
         if (len(matches) != 1 or matches[0].get("enabled") is not True
                 or (self.network and matches[0].get("networkAllowed") is not True)):
             raise ToolError(401, "Local bearer key required.")
-        return _strings(matches[0].get("grants"))
+        return _strings(matches[0].get(field))
+
+    def knowledge_ids(self):
+        # A named key has no document rights until the owner explicitly grants them.
+        return self._grants(_policy(), "knowledge")
 
     def catalog(self):
         from tool_secrets import available

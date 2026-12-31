@@ -27,24 +27,28 @@ extension Workspace {
         return false
     }
 
-    // Two different prompts can have the same correct answer. Offer a fresh
-    // chat without hiding, rewriting, or classifying a completed reply as broken.
+    // A short fact may be correct for more than one question. Keep the
+    // stronger three-question threshold for short answers.
     var sameAnswerAgain: Bool {
         guard !streaming, turns.count >= 4, let last = turns.last,
-              last.role == "assistant", !last.repeating else { return false }
+              ChatContinuity.plain(last), !last.repeating else { return false }
+        let prompt = turns[turns.count - 2]
+        guard !ChatContinuity.canCopy(prompt.text) else { return false }
         func normalized(_ text: String) -> String {
             text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         }
         let answer = normalized(last.text)
         guard !answer.isEmpty else { return false }
-        let count = answer.count >= 48 ? 2 : 3
+        if answer.count >= 48 {
+            return ChatContinuity.copiedLastAnswer(turns)
+        }
+        let count = 3
         guard turns.count >= 2 * count else { return false }
         var questions = Set<String>()
         for offset in 0..<count {
             let i = turns.count - 1 - 2 * offset
             let reply = turns[i], request = turns[i - 1]
-            guard request.role == "user", reply.role == "assistant",
-                  reply.toolActivity?.first?.localClock != true,
+            guard request.role == "user", ChatContinuity.plain(reply),
                   normalized(reply.text) == answer else { return false }
             questions.insert(normalized(request.text).lowercased())
         }
@@ -91,7 +95,7 @@ struct ChatRecovery: View {
                     Text("Switch to the original model. Your chat stays in History and your draft is safe.")
                         .foregroundStyle(.secondary)
                 } else if !stuck {
-                    Label("The same answer came back for different questions.", systemImage: "arrow.triangle.2.circlepath")
+                    Label("The model gave the same answer again.", systemImage: "arrow.triangle.2.circlepath")
                 }
                 HStack {
                     if !blocked && d.prompt.isEmpty && d.filesToSend.isEmpty {
